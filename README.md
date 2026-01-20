@@ -42,7 +42,7 @@ This application leverages the power of AI to automatically analyze network logs
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/AugustGray/AI-Network-Visualizer.git
+   git clone https://github.com/AugustGray/Electron_Network-Visualizer.git
    ```
 2. Navigate to the project directory:
    ```bash
@@ -89,7 +89,7 @@ Built packages will be available in the `release/` directory.
 
 ### Web Version
 
-You can also use the web version at [https://ai-network-visualizer.netlify.app/](https://ai-network-visualizer.netlify.app/)
+You can also use the web version at [https://networkmap-visualizer.netlify.app/](https://networkmap-visualizer.netlify.app/)
 
 ## Privacy Notice
 
