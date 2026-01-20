@@ -257,13 +257,13 @@ const App: React.FC = () => {
     try {
         // Simulate network request for better UX, now using embedded data
         await new Promise(resolve => setTimeout(resolve, 300));
-        
+
         const data = demoData;
 
         if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.links)) {
             throw new Error("Invalid network map JSON in demo file.");
         }
-        
+
         setGraphData(data as GraphData);
 
     } catch (err) {
@@ -273,6 +273,14 @@ const App: React.FC = () => {
     } finally {
         setIsLoading(false);
     }
+  }, []);
+
+  const handleCreateNew = useCallback(() => {
+    setError(null);
+    setFileName("New Network Map");
+    setIsEditMode(true);
+    setExpandedNodes(new Set());
+    setGraphData({ nodes: [], links: [] });
   }, []);
 
   const handleMergeFileSelected = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -322,6 +330,24 @@ const App: React.FC = () => {
       if (!prevData) return null;
       const newNodes = prevData.nodes.map(node => node.id === updatedNode.id ? updatedNode : node);
       return { ...prevData, nodes: newNodes };
+    });
+  }, []);
+
+  const handleNodeDelete = useCallback((nodeId: string) => {
+    setGraphData(prevData => {
+      if (!prevData) return null;
+      const newNodes = prevData.nodes.filter(node => node.id !== nodeId);
+      const newLinks = prevData.links.filter(link => {
+        const sourceId = typeof link.source === 'string' ? link.source : (link.source as NodeData).id;
+        const targetId = typeof link.target === 'string' ? link.target : (link.target as NodeData).id;
+        return sourceId !== nodeId && targetId !== nodeId;
+      });
+      return { ...prevData, nodes: newNodes, links: newLinks };
+    });
+    setExpandedNodes(prev => {
+      const newSet = new Set(prev);
+      newSet.delete(nodeId);
+      return newSet;
     });
   }, []);
 
@@ -453,13 +479,14 @@ const App: React.FC = () => {
             </div>
         )}
         
-        {graphData && <AnalysisPanel 
-            nodes={graphData.nodes} 
-            links={graphData.links} 
-            hoveredNodeId={hoveredNodeId} 
+        {graphData && <AnalysisPanel
+            nodes={graphData.nodes}
+            links={graphData.links}
+            hoveredNodeId={hoveredNodeId}
             setHoveredNodeId={setHoveredNodeId}
             isEditMode={isEditMode}
             onNodeUpdate={handleNodeUpdate}
+            onNodeDelete={handleNodeDelete}
             onLinksUpdate={handleLinksUpdate}
             expandedNodes={expandedNodes}
             onToggleNodeExpansion={toggleNodeExpansion}
@@ -468,7 +495,7 @@ const App: React.FC = () => {
 
         <div className="absolute inset-0 flex items-center justify-center p-4 z-10 pointer-events-none">
             <div className="pointer-events-auto">
-              {!graphData && !isLoading && !error && <FileUpload onFileSelect={handleFileSelect} onLoadDemo={handleLoadDemo} />}
+              {!graphData && !isLoading && !error && <FileUpload onFileSelect={handleFileSelect} onLoadDemo={handleLoadDemo} onCreateNew={handleCreateNew} />}
               
               {isLoading && <Loader fileName={fileName} />}
 

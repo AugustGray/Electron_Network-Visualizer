@@ -1,6 +1,6 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
 import type { NodeData, LinkData } from '../types';
-import { ChevronDownIcon, PlusIcon } from './Icons';
+import { ChevronDownIcon, PlusIcon, TrashIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from './Icons';
 
 interface AnalysisPanelProps {
   nodes: NodeData[];
@@ -9,6 +9,7 @@ interface AnalysisPanelProps {
   setHoveredNodeId: (id: string | null) => void;
   isEditMode: boolean;
   onNodeUpdate: (node: NodeData) => void;
+  onNodeDelete: (nodeId: string) => void;
   onLinksUpdate: (sourceNodeId: string, targetIds: Set<string>) => void;
   expandedNodes: Set<string>;
   onToggleNodeExpansion: (nodeId: string) => void;
@@ -37,13 +38,14 @@ const roleIcons: { [key: string]: string } = {
   'default': ''
 };
 
-const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ 
-    nodes, 
-    links, 
-    hoveredNodeId, 
-    setHoveredNodeId, 
+const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
+    nodes,
+    links,
+    hoveredNodeId,
+    setHoveredNodeId,
     isEditMode,
     onNodeUpdate,
+    onNodeDelete,
     onLinksUpdate,
     expandedNodes,
     onToggleNodeExpansion,
@@ -51,6 +53,7 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
 }) => {
   const listContainerRef = useRef<HTMLDivElement>(null);
   const prevNodeCount = useRef(nodes.length);
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   useEffect(() => {
     if (listContainerRef.current && nodes.length > prevNodeCount.current) {
@@ -169,20 +172,38 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
 
 
   return (
-    <aside className="absolute top-4 right-4 bottom-24 w-80 flex-shrink-0 backdrop-blur-md bg-gray-900/50 rounded-lg shadow-lg flex flex-col overflow-hidden border border-gray-700/50 z-10">
-      <div className="p-3 border-b border-gray-700/50 flex justify-between items-center">
-        <h2 className="text-base font-bold text-gray-200">Identified Devices ({nodes.length})</h2>
-        {isEditMode && (
-          <button
-            onClick={onNodeAdd}
-            className="flex items-center gap-1.5 px-2 py-1 bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs rounded-md transition-colors"
-          >
-            <PlusIcon className="w-4 h-4" />
-            Add Device
-          </button>
+    <aside className={`absolute top-4 right-4 bottom-24 flex-shrink-0 backdrop-blur-md bg-gray-900/50 rounded-lg shadow-lg flex flex-col overflow-hidden border border-gray-700/50 z-10 transition-all duration-300 ${isCollapsed ? 'w-14' : 'w-80'}`}>
+      {/* Header */}
+      <div className={`p-3 border-b border-gray-700/50 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
+        {!isCollapsed && (
+          <h2 className="text-base font-bold text-gray-200">Devices ({nodes.length})</h2>
         )}
+        <div className={`flex items-center ${isCollapsed ? '' : 'gap-2'}`}>
+          {!isCollapsed && isEditMode && (
+            <button
+              onClick={onNodeAdd}
+              className="flex items-center gap-1.5 px-2 py-1 bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs rounded-md transition-colors"
+            >
+              <PlusIcon className="w-4 h-4" />
+              Add
+            </button>
+          )}
+          <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="p-1 rounded-full hover:bg-gray-700/50 transition-colors"
+            aria-label={isCollapsed ? 'Expand panel' : 'Collapse panel'}
+          >
+            {isCollapsed ? (
+              <PanelLeftOpenIcon className="w-5 h-5 text-gray-400" />
+            ) : (
+              <PanelLeftCloseIcon className="w-5 h-5 text-gray-400" />
+            )}
+          </button>
+        </div>
       </div>
-      <div ref={listContainerRef} className="flex-grow overflow-y-auto p-2 space-y-2">
+
+      {/* Device List */}
+      <div ref={listContainerRef} className={`flex-grow overflow-y-auto ${isCollapsed ? 'p-1 space-y-1' : 'p-2 space-y-2'}`}>
         {sortedNodes.map((node) => {
           const isExpanded = expandedNodes.has(node.id);
           const currentConnections = nodeConnections.get(node.id) || new Set();
@@ -197,6 +218,31 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             onLinksUpdate(node.id, newConnections);
           };
 
+          // Collapsed compact view
+          if (isCollapsed) {
+            const handleCollapsedCardClick = () => {
+              setIsCollapsed(false);
+              // Ensure the node card is expanded after panel opens
+              if (!expandedNodes.has(node.id)) {
+                onToggleNodeExpansion(node.id);
+              }
+            };
+
+            return (
+              <div
+                key={node.id}
+                className={`p-2 bg-gray-800/60 rounded-md border-l-4 ${getRoleStyle(node.role)} transition-all duration-200 ${node.id === hoveredNodeId ? 'bg-gray-700/80' : ''} flex items-center justify-center cursor-pointer`}
+                onMouseEnter={() => setHoveredNodeId(node.id)}
+                onMouseLeave={() => setHoveredNodeId(null)}
+                onClick={handleCollapsedCardClick}
+                title={`${node.name}${node.ipAddress ? ` (${node.ipAddress})` : ''}`}
+              >
+                {getRoleIcon(node.role)}
+              </div>
+            );
+          }
+
+          // Expanded full view
           return (
             <div
               key={node.id}
@@ -247,11 +293,11 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                         <>
                             <div>
                                 <label className="text-xs text-gray-500 block mb-1">Name (Hostname)</label>
-                                <input 
-                                    type="text" 
-                                    value={node.name || ''} 
-                                    onChange={(e) => onNodeUpdate({ ...node, name: e.target.value })} 
-                                    className="w-full bg-gray-700 border border-gray-600 text-gray-200 text-xs rounded-md p-1.5 focus:ring-accent focus:border-accent" 
+                                <input
+                                    type="text"
+                                    value={node.name || ''}
+                                    onChange={(e) => onNodeUpdate({ ...node, name: e.target.value })}
+                                    className="w-full bg-gray-700 border border-gray-600 text-gray-200 text-xs rounded-md p-1.5 focus:ring-accent focus:border-accent"
                                     placeholder="e.g., My-Router"
                                 />
                             </div>
@@ -266,6 +312,10 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                                 <label className="text-xs text-gray-500 block mb-1">Vendor</label>
                                 <input type="text" value={node.vendor || ''} onChange={(e) => onNodeUpdate({ ...node, vendor: e.target.value })} className="w-full bg-gray-700 border border-gray-600 text-gray-200 text-xs rounded-md p-1.5 focus:ring-accent focus:border-accent" placeholder="e.g., Apple, Cisco"/>
                             </div>
+                            <div>
+                                <label className="text-xs text-gray-500 block mb-1">IP Address</label>
+                                <input type="text" value={node.ipAddress || ''} onChange={(e) => onNodeUpdate({ ...node, ipAddress: e.target.value })} className="w-full bg-gray-700 border border-gray-600 text-gray-200 text-xs rounded-md p-1.5 focus:ring-accent focus:border-accent" placeholder="e.g., 192.168.1.1"/>
+                            </div>
                             <p className="text-xs text-gray-500 truncate" title={node.id}>ID: <span className="text-gray-400">{node.id}</span></p>
                             <div>
                                 <label className="text-xs text-gray-500 block mb-1">Connections</label>
@@ -278,6 +328,13 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                                     ))}
                                 </div>
                             </div>
+                            <button
+                                onClick={() => onNodeDelete(node.id)}
+                                className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-900/50 hover:bg-red-800/70 text-red-300 text-xs rounded-md transition-colors border border-red-800/50"
+                            >
+                                <TrashIcon className="w-4 h-4" />
+                                Delete Device
+                            </button>
                         </>
                     ) : (
                         <>

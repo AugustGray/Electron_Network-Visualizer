@@ -1,13 +1,21 @@
 /* Nerd Font Icon Support for Network Graph
- * 
- * This file provides CSS-based fallback for Nerd Font icons.
- * If the font supports CSS classes, these will display the icons.
- * Otherwise, the Unicode fallback characters in the component will be used.
+ *
+ * This file loads the bundled Symbols Nerd Font to ensure icons
+ * render correctly regardless of user's installed fonts.
  */
+
+/* Load the bundled Symbols Nerd Font */
+@font-face {
+  font-family: 'Symbols Nerd Font';
+  src: url('./assets/fonts/SymbolsNerdFont-Regular.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
 
 /* Base icon class that ensures proper rendering */
 [class*="nf-"] {
-  font-family: 'FiraCode Nerd Font', 'Symbols Nerd Font', monospace;
+  font-family: 'Symbols Nerd Font', 'FiraCode Nerd Font', monospace;
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

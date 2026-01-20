@@ -1,14 +1,15 @@
 
 
 import React, { useState, useCallback } from 'react';
-import { UploadIcon } from './Icons';
+import { UploadIcon, PlusIcon } from './Icons';
 
 interface FileUploadProps {
   onFileSelect: (file: File) => void;
   onLoadDemo: () => void;
+  onCreateNew: () => void;
 }
 
-const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect, onLoadDemo }) => {
+const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect, onLoadDemo, onCreateNew }) => {
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragEnter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -66,12 +67,20 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect, onLoadDemo }) => 
             <p className="text-xs text-gray-500 mt-4">Supports .txt, .log, and .json network maps</p>
         </label>
       </div>
-       <div className="mt-4">
+      <div className="mt-6 flex items-center justify-center gap-3">
+        <button
+          onClick={onCreateNew}
+          className="flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-white text-sm rounded-md transition-colors"
+        >
+          <PlusIcon className="w-4 h-4" />
+          Create New Map
+        </button>
+        <span className="text-gray-600">or</span>
         <button
           onClick={onLoadDemo}
-          className="text-sm text-gray-400 hover:text-accent underline transition-colors"
+          className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm rounded-md transition-colors"
         >
-          Or load a demo network map
+          Load Demo
         </button>
       </div>
     </div>

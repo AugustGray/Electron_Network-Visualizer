@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as d3 from 'd3';
 import type { GraphData, NodeData, LinkData } from '../types';
 
@@ -53,6 +53,20 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
   const svgRef = useRef<SVGSVGElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const nodeSelectionRef = useRef<d3.Selection<SVGGElement, NodeData, SVGGElement, unknown> | null>(null);
+  const simulationRef = useRef<d3.Simulation<d3.SimulationNodeDatum, undefined> | null>(null);
+  const nodesDataRef = useRef<NodeData[]>([]);
+  const zoomTransformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
+
+  // Compute a structure signature that only changes when nodes/links are added or removed
+  const structureSignature = useMemo(() => {
+    const nodeIds = data.nodes.map(n => n.id).sort().join(',');
+    const linkIds = data.links.map(l => {
+      const sourceId = typeof l.source === 'string' ? l.source : (l.source as NodeData).id;
+      const targetId = typeof l.target === 'string' ? l.target : (l.target as NodeData).id;
+      return `${sourceId}-${targetId}`;
+    }).sort().join(',');
+    return `${nodeIds}|${linkIds}`;
+  }, [data.nodes, data.links]);
 
   useEffect(() => {
     const updateDimensions = () => {
@@ -61,17 +75,18 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
             setDimensions({ width, height });
         }
     };
-    
+
     updateDimensions();
     window.addEventListener('resize', updateDimensions);
     return () => window.removeEventListener('resize', updateDimensions);
   }, []);
 
+  // Main effect: rebuild graph only when structure changes
   useEffect(() => {
     if (!svgRef.current || !data || dimensions.width === 0) return;
 
     const { width, height } = dimensions;
-    
+
     const svg = d3.select(svgRef.current)
         .attr('width', width)
         .attr('height', height)
@@ -84,17 +99,20 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
     svg.on('click', () => {
       setHoveredNodeId(null);
     });
-    
+
     const container = svg.append("g");
 
     const links = data.links.map(d => ({...d}));
     const nodes = data.nodes.map(d => ({...d}));
+    nodesDataRef.current = nodes;
 
     const simulation = d3.forceSimulation(nodes as d3.SimulationNodeDatum[])
       .force('link', d3.forceLink(links).id((d: any) => d.id).distance(100))
       .force('charge', d3.forceManyBody().strength(-250))
       .force('x', d3.forceX())
       .force('y', d3.forceY());
+
+    simulationRef.current = simulation;
 
     const link = container.append("g")
         .attr("stroke", "#4b5563") // gray-600
@@ -103,7 +121,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
       .data(links)
       .join("line")
         .attr("stroke-width", 1); // Thinner lines
-    
+
     const node = container.append("g")
       .selectAll("g")
       .data(nodes)
@@ -133,9 +151,9 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
     node.append("text")
         .attr("class", d => {
           const icon = roleIcons[d.role] || roleIcons['default'];
-          return icon.class;
+          return `node-icon ${icon.class}`;
         })
-        .style("font-family", "'FiraCode Nerd Font', monospace")
+        .style("font-family", "'Symbols Nerd Font', 'FiraCode Nerd Font', monospace")
         .style("font-size", "16px")
         .attr("text-anchor", "middle")
         .attr("dominant-baseline", "central")
@@ -145,18 +163,21 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
           return icon.fallback;
         });
 
-
+    // Label
     node.append("text")
-        .text(d => d.name)
+        .attr("class", "node-label")
         .attr('x', 12)
         .attr('y', 4)
         .attr('fill', '#e0e0e0') // gray-200
         .style('font-size', '10px')
-        .style('pointer-events', 'none');
-        
+        .style('pointer-events', 'none')
+        .text(d => d.name);
+
+    // Tooltip
     node.append("title")
+        .attr("class", "node-title")
         .text(d => `${d.name} (${d.role})\nID: ${d.id}${d.ipAddress ? `\nIP: ${d.ipAddress}` : ''}`);
-    
+
     nodeSelectionRef.current = node;
 
     simulation.on("tick", () => {
@@ -169,16 +190,58 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
       node
           .attr("transform", d => `translate(${d.x},${d.y})`);
     });
-    
+
     const zoom = d3.zoom<SVGSVGElement, unknown>()
         .scaleExtent([0.1, 8])
         .on("zoom", (event) => {
             container.attr("transform", event.transform);
+            zoomTransformRef.current = event.transform;
         });
 
     svg.call(zoom);
 
-  }, [data, dimensions, setHoveredNodeId]);
+    // Restore previous zoom transform
+    if (zoomTransformRef.current !== d3.zoomIdentity) {
+      svg.call(zoom.transform, zoomTransformRef.current);
+    }
+
+    // Cleanup simulation on unmount
+    return () => {
+      simulation.stop();
+    };
+
+  }, [structureSignature, dimensions, setHoveredNodeId]);
+
+  // Separate effect: update visual properties without rebuilding the graph
+  useEffect(() => {
+    if (!nodeSelectionRef.current || !data) return;
+
+    // Create a map for quick lookup
+    const nodeDataMap = new Map(data.nodes.map(n => [n.id, n]));
+
+    nodeSelectionRef.current.each(function(d) {
+      const nodeData = nodeDataMap.get(d.id);
+      if (!nodeData) return;
+
+      const nodeGroup = d3.select(this);
+
+      // Update icon
+      const icon = roleIcons[nodeData.role] || roleIcons['default'];
+      nodeGroup.select(".node-icon")
+        .attr("class", `node-icon ${icon.class}`)
+        .attr("fill", roleColors[nodeData.role] || roleColors['default'])
+        .text(icon.fallback);
+
+      // Update label
+      nodeGroup.select(".node-label")
+        .text(nodeData.name);
+
+      // Update tooltip
+      nodeGroup.select(".node-title")
+        .text(`${nodeData.name} (${nodeData.role})\nID: ${nodeData.id}${nodeData.ipAddress ? `\nIP: ${nodeData.ipAddress}` : ''}`);
+    });
+
+  }, [data]);
 
   useEffect(() => {
     if (!nodeSelectionRef.current) return;
