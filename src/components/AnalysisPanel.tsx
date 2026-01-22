@@ -38,6 +38,43 @@ const roleIcons: { [key: string]: string } = {
   'default': ''
 };
 
+// Priority order for role selection when a device has multiple roles
+// ONT is highest priority, then other infrastructure devices
+const rolePriority = [
+  'ONT', 'Router', 'Firewall', 'Switch', 'Access Point', 'Server', 'NAS',
+  'Printer', 'Scanner', 'Webcam', 'PC', 'Laptop', 'Tablet', 'Smartphone', 'Client', 'Other'
+];
+
+/**
+ * Extracts the best matching role from a role string that may contain multiple roles.
+ * Prioritizes ONT, then other infrastructure roles.
+ */
+function getBestRole(roleString: string): string {
+  if (!roleString) return 'Other';
+
+  // If exact match exists, use it
+  if (roleIcons[roleString]) return roleString;
+
+  // Split by common separators and trim
+  const roles = roleString.split(/[,\/&]/).map(r => r.trim());
+
+  // Find the highest priority role
+  for (const priorityRole of rolePriority) {
+    if (roles.some(r => r.toLowerCase() === priorityRole.toLowerCase())) {
+      return priorityRole;
+    }
+  }
+
+  // Fallback: check if any part matches a known role (partial match)
+  for (const priorityRole of rolePriority) {
+    if (roles.some(r => r.toLowerCase().includes(priorityRole.toLowerCase()))) {
+      return priorityRole;
+    }
+  }
+
+  return 'Other';
+}
+
 const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     nodes,
     links,
@@ -102,9 +139,10 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     const visited = new Set<string>();
 
     const findRoot = () => {
-      return nodes.find(n => n.role === 'ONT') ||
-             nodes.find(n => n.role === 'Router') ||
-             nodes.find(n => n.role === 'Firewall');
+      // Handle multi-role devices by checking if any role matches
+      return nodes.find(n => getBestRole(n.role) === 'ONT') ||
+             nodes.find(n => getBestRole(n.role) === 'Router') ||
+             nodes.find(n => getBestRole(n.role) === 'Firewall');
     };
 
     let rootNode = findRoot();
@@ -143,7 +181,8 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   }, [nodes, links]);
 
   const getRoleStyle = (role: string) => {
-    switch(role) {
+    const bestRole = getBestRole(role);
+    switch(bestRole) {
         case 'Router':
         case 'Access Point':
         case 'Switch':
@@ -162,7 +201,8 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
   };
 
   const getRoleIcon = (role: string) => {
-    const iconChar = roleIcons[role] || roleIcons['default'];
+    const bestRole = getBestRole(role);
+    const iconChar = roleIcons[bestRole] || roleIcons['default'];
     return (
       <span className="font-nerd text-xl text-gray-400 w-5 h-5 flex items-center justify-center flex-shrink-0" aria-hidden="true">
         {iconChar}

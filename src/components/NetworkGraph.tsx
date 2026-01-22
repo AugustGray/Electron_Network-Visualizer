@@ -49,6 +49,43 @@ const roleIcons: { [key: string]: { class: string; fallback: string } } = {
   'default': { class: 'nf-weather-na', fallback: '' }
 };
 
+// Priority order for role selection when a device has multiple roles
+// ONT is highest priority as requested, then infrastructure devices, then others
+const rolePriority = [
+  'ONT', 'Router', 'Firewall', 'Switch', 'Access Point', 'Server', 'NAS',
+  'Printer', 'Scanner', 'Webcam', 'PC', 'Laptop', 'Tablet', 'Smartphone', 'Client', 'Other'
+];
+
+/**
+ * Extracts the best matching role from a role string that may contain multiple roles.
+ * Prioritizes ONT, then other infrastructure roles.
+ */
+function getBestRole(roleString: string): string {
+  if (!roleString) return 'Other';
+
+  // If exact match exists, use it
+  if (roleIcons[roleString]) return roleString;
+
+  // Split by common separators and trim
+  const roles = roleString.split(/[,\/&]/).map(r => r.trim());
+
+  // Find the highest priority role
+  for (const priorityRole of rolePriority) {
+    if (roles.some(r => r.toLowerCase() === priorityRole.toLowerCase())) {
+      return priorityRole;
+    }
+  }
+
+  // Fallback: check if any part matches a known role (partial match)
+  for (const priorityRole of rolePriority) {
+    if (roles.some(r => r.toLowerCase().includes(priorityRole.toLowerCase()))) {
+      return priorityRole;
+    }
+  }
+
+  return 'Other';
+}
+
 const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHoveredNodeId }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
@@ -103,7 +140,16 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
     const container = svg.append("g");
 
     const links = data.links.map(d => ({...d}));
-    const nodes = data.nodes.map(d => ({...d}));
+    // Deduplicate nodes by ID to prevent duplicate rendering
+    const seenIds = new Set<string>();
+    const nodes = data.nodes.filter(d => {
+      if (seenIds.has(d.id)) {
+        console.warn(`Duplicate node ID detected and filtered: ${d.id}`);
+        return false;
+      }
+      seenIds.add(d.id);
+      return true;
+    }).map(d => ({...d}));
     nodesDataRef.current = nodes;
 
     const simulation = d3.forceSimulation(nodes as d3.SimulationNodeDatum[])
@@ -150,16 +196,21 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
     // Icon with CSS class and fallback
     node.append("text")
         .attr("class", d => {
-          const icon = roleIcons[d.role] || roleIcons['default'];
+          const bestRole = getBestRole(d.role);
+          const icon = roleIcons[bestRole] || roleIcons['default'];
           return `node-icon ${icon.class}`;
         })
         .style("font-family", "'Symbols Nerd Font', 'FiraCode Nerd Font', monospace")
         .style("font-size", "16px")
         .attr("text-anchor", "middle")
         .attr("dominant-baseline", "central")
-        .attr("fill", d => roleColors[d.role] || roleColors['default'])
+        .attr("fill", d => {
+          const bestRole = getBestRole(d.role);
+          return roleColors[bestRole] || roleColors['default'];
+        })
         .text(d => {
-          const icon = roleIcons[d.role] || roleIcons['default'];
+          const bestRole = getBestRole(d.role);
+          const icon = roleIcons[bestRole] || roleIcons['default'];
           return icon.fallback;
         });
 
@@ -226,10 +277,11 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
       const nodeGroup = d3.select(this);
 
       // Update icon
-      const icon = roleIcons[nodeData.role] || roleIcons['default'];
+      const bestRole = getBestRole(nodeData.role);
+      const icon = roleIcons[bestRole] || roleIcons['default'];
       nodeGroup.select(".node-icon")
         .attr("class", `node-icon ${icon.class}`)
-        .attr("fill", roleColors[nodeData.role] || roleColors['default'])
+        .attr("fill", roleColors[bestRole] || roleColors['default'])
         .text(icon.fallback);
 
       // Update label

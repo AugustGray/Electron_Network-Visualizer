@@ -152,7 +152,7 @@ ${fileContent.substring(0, 100000)}
 
     // This is the prompt for the initial analysis of a file.
     return `
-You are an expert network analyst. Analyze the following network log file or text data. Your task is to identify all network devices, infer their connections, and determine their potential roles.
+You are an expert network analyst. Analyze the following network scan data or log file. Your task is to identify all network devices, infer their connections, and determine their potential roles.
 Based on your analysis, generate a network map.
 
 Your output **MUST** be a valid JSON object that strictly adheres to the provided schema. The JSON object should contain two keys: 'nodes' and 'links'. Do not add any extra text, explanations, or markdown formatting around the JSON object.
@@ -166,19 +166,32 @@ ${fileContent.substring(0, 100000)}
 ---
 
 Instructions for analysis:
-1.  **Identify Nodes:** Scan the text for devices.
+1.  **Identify Nodes:** Scan the data for devices. For nmap scan results, each "Host" section represents a device.
 2.  **Assign IDs:** For each node's 'id', you **MUST** use its MAC address if available. If and only if the MAC address is not available, use its IP address as the 'id'. This is a critical rule for correctly identifying unique devices.
 3.  **Extract Details:** For each node, extract the following if available:
-    - 'name': A descriptive hostname.
-    - 'role': The device's function. Choose from: 'Router', 'Access Point', 'Switch', 'Server', 'Client', 'Smartphone', 'Tablet', 'Laptop', 'PC', 'Printer', 'Webcam', 'NAS', 'Firewall', 'ONT', 'Scanner', 'Other'. Be as specific as possible, especially for client types. If a client type cannot be determined, use 'Client'.
+    - 'name': A descriptive hostname. If no hostname is provided, create a meaningful name based on the device's role, OS, or vendor (e.g., "Linux Server", "Apple MacBook", "Network Printer", "Home Router").
+    - 'role': The device's function. Choose from: 'Router', 'Access Point', 'Switch', 'Server', 'Client', 'Smartphone', 'Tablet', 'Laptop', 'PC', 'Printer', 'Webcam', 'NAS', 'Firewall', 'ONT', 'Scanner', 'Other'.
+      **Role inference hints from nmap data:**
+      - If "OS Detection" or "Device Type" mentions "printer" → 'Printer'
+      - If IP ends in .1 or .254 with ports 53, 80, 443 and hostname like "gpon" or "gateway" → 'Router' or 'ONT'
+      - If running SSH, Samba, HTTP servers with multiple services → likely 'Server' or 'NAS'
+      - If vendor is "Apple" with minimal ports → likely 'Laptop', 'PC', or 'Smartphone'
+      - If "Device Type" mentions "WAP" or "access point" → 'Access Point'
+      - If "Device Type" mentions "switch" → 'Switch'
+      - If OS is Linux/Windows with web/app ports → likely 'Server' or 'PC'
     - 'ipAddress': The device's IP address.
     - 'macAddress': The device's MAC address.
-    - 'vendor': The manufacturer of the device, inferred from its MAC address.
-    - 'openPorts': A list of open ports as strings.
-    - 'ping': Ping latency if recorded (e.g., "15ms").
-4.  **Identify Links with High Confidence:** Scan the logs for explicit evidence of connections (e.g., ARP tables, DHCP server logs, "connected to" statements).
-5.  **Infer Logical Connections:** Create connections to form a realistic network topology. Typically, client devices (like phones, laptops, cameras) connect to a central device like a Router, Switch, or Access Point. **Crucially, DO NOT create a full mesh by connecting every device to every other device.** The goal is a plausible, hierarchical star or tree topology.
-6.  **CRITICAL FALLBACK FOR CONNECTIVITY:** If the provided data is sparse and you cannot find explicit connection evidence for a device, you **MUST** connect it to the most logical central device in the network (e.g., the primary Router, Access Point, or ONT). This is a critical final step to ensure there are no floating, isolated nodes. **Every device must be connected to the graph.**
+    - 'vendor': The manufacturer of the device (from the Vendor field or inferred from MAC/OS).
+    - 'openPorts': A list of open port numbers as strings (e.g., "22", "80", "443", "8080").
+    - 'ping': Ping latency if recorded (e.g., "15ms"). Omit if not available.
+4.  **Identify Links with High Confidence:** Scan the data for explicit evidence of connections.
+5.  **Infer Logical Connections:** Create connections to form a realistic network topology.
+    **Connection inference for network scans:**
+    - Identify the gateway/router (usually IP ending in .1 or .254, or device with DNS/HTTP services and router-like characteristics like hostname "gpon.net")
+    - Connect all other devices to this central router/gateway device
+    - If multiple routers/APs exist, create a hierarchical structure
+    **Crucially, DO NOT create a full mesh by connecting every device to every other device.** The goal is a plausible star or tree topology.
+6.  **CRITICAL FALLBACK FOR CONNECTIVITY:** If you cannot determine explicit connections, you **MUST** connect each device to the most logical central device (e.g., the Router or ONT). **Every device must be connected to the graph.**
 7.  **Format Output:** Return a single JSON object containing a 'nodes' array and a 'links' array.
 `;
 }

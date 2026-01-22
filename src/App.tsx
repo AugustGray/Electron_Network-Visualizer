@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { analyzeNetworkLog } from './services/geminiService';
+import { parseNmapXml, nmapToStructuredText } from './services/nmapParser';
 import type { GraphData, LinkData, NodeData, AIConfig } from './types';
 import FileUpload from './components/FileUpload';
 import NetworkGraph from './components/NetworkGraph';
@@ -216,17 +217,25 @@ const App: React.FC = () => {
         if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.links)) {
           throw new Error("Invalid network map JSON. File must contain 'nodes' and 'links' arrays.");
         }
-        
+
         setGraphData(data as GraphData);
 
       } else {
         const fileContent = await file.text();
-        const data = await analyzeNetworkLog(fileContent, null, aiConfig);
-        
+
+        // For XML files (nmap output), pre-parse and convert to structured text
+        let contentForAI = fileContent;
+        if (file.name.endsWith('.xml')) {
+          const nmapResult = parseNmapXml(fileContent);
+          contentForAI = nmapToStructuredText(nmapResult);
+        }
+
+        const data = await analyzeNetworkLog(contentForAI, null, aiConfig);
+
         if (!data || !data.nodes || !data.links) {
           throw new Error("AI analysis returned an invalid format.");
         }
-        
+
         const nodeIds = new Set(data.nodes.map(n => n.id));
         const validLinks = data.links.filter(link => {
           if (!link || !link.source || !link.target) return false;
@@ -234,7 +243,7 @@ const App: React.FC = () => {
           const targetId = typeof link.target === 'string' ? link.target : link.target.id;
           return nodeIds.has(sourceId) && nodeIds.has(targetId);
         });
-        
+
         setGraphData({ nodes: data.nodes, links: validLinks });
       }
 
@@ -301,7 +310,15 @@ const App: React.FC = () => {
 
     try {
       const fileContent = await file.text();
-      const mergedGraphData = await analyzeNetworkLog(fileContent, graphData, aiConfig);
+
+      // For XML files (nmap output), pre-parse and convert to structured text
+      let contentForAI = fileContent;
+      if (file.name.endsWith('.xml')) {
+        const nmapResult = parseNmapXml(fileContent);
+        contentForAI = nmapToStructuredText(nmapResult);
+      }
+
+      const mergedGraphData = await analyzeNetworkLog(contentForAI, graphData, aiConfig);
       
       if (!mergedGraphData || !mergedGraphData.nodes || !mergedGraphData.links) {
         throw new Error("AI analysis returned an invalid format for the merge operation.");
@@ -548,12 +565,12 @@ const App: React.FC = () => {
         </footer>
       )}
 
-        <input 
+        <input
             type="file"
             ref={mergeFileInputRef}
             onChange={handleMergeFileSelected}
             className="hidden"
-            accept=".txt,.log"
+            accept=".txt,.log,.xml"
         />
     </div>
   );

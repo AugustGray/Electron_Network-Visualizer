@@ -57,14 +57,14 @@ const FileUpload: React.FC<FileUploadProps> = ({ onFileSelect, onLoadDemo, onCre
           type="file"
           id="file-upload"
           className="hidden"
-          accept=".txt,.log,.json"
+          accept=".txt,.log,.json,.xml"
           onChange={handleFileChange}
         />
         <label htmlFor="file-upload" className="cursor-pointer flex flex-col items-center">
             <UploadIcon className="w-12 h-12 text-gray-400 mb-4"/>
             <p className="text-lg font-semibold text-gray-200">Drag & drop your file here</p>
             <p className="text-gray-400 mt-1">or click to browse</p>
-            <p className="text-xs text-gray-500 mt-4">Supports .txt, .log, and .json network maps</p>
+            <p className="text-xs text-gray-500 mt-4">Supports .txt, .log, .json, and .xml (nmap) files</p>
         </label>
       </div>
       <div className="mt-6 flex items-center justify-center gap-3">
