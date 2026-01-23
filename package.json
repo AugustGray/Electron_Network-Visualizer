@@ -3,8 +3,12 @@
   "version": "1.0.0",
   "description": "AI-powered network map visualizer built with Electron and React",
   "main": "dist-electron/main.js",
-  "author": "Your Name",
+  "author": {
+    "name": "AugustGray",
+    "email": "63071966+AugustGray@users.noreply.github.com"
+  },
   "license": "MIT",
+  "homepage": "https://github.com/AugustGray/Electron_Network-Visualizer",
   "private": true,
   "type": "module",
   "scripts": {

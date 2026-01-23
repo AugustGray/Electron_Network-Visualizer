@@ -14,6 +14,7 @@ interface AnalysisPanelProps {
   expandedNodes: Set<string>;
   onToggleNodeExpansion: (nodeId: string) => void;
   onNodeAdd: () => void;
+  isLiveModeActive?: boolean;
 }
 
 const ROLES = ['Router', 'Access Point', 'Switch', 'Server', 'Client', 'Smartphone', 'Tablet', 'Laptop', 'PC', 'Printer', 'Webcam', 'NAS', 'Firewall', 'ONT', 'Scanner', 'Other'];
@@ -87,6 +88,7 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
     expandedNodes,
     onToggleNodeExpansion,
     onNodeAdd,
+    isLiveModeActive = false,
 }) => {
   const listContainerRef = useRef<HTMLDivElement>(null);
   const prevNodeCount = useRef(nodes.length);
@@ -271,13 +273,21 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
             return (
               <div
                 key={node.id}
-                className={`p-2 bg-gray-800/60 rounded-md border-l-4 ${getRoleStyle(node.role)} transition-all duration-200 ${node.id === hoveredNodeId ? 'bg-gray-700/80' : ''} flex items-center justify-center cursor-pointer`}
+                className={`p-2 bg-gray-800/60 rounded-md border-l-4 ${getRoleStyle(node.role)} transition-all duration-200 ${node.id === hoveredNodeId ? 'bg-gray-700/80' : ''} flex items-center justify-center cursor-pointer relative`}
                 onMouseEnter={() => setHoveredNodeId(node.id)}
                 onMouseLeave={() => setHoveredNodeId(null)}
                 onClick={handleCollapsedCardClick}
-                title={`${node.name}${node.ipAddress ? ` (${node.ipAddress})` : ''}`}
+                title={`${node.name}${node.ipAddress ? ` (${node.ipAddress})` : ''}${isLiveModeActive && node.liveStatus ? ` - ${node.liveStatus}` : ''}`}
               >
                 {getRoleIcon(node.role)}
+                {/* Live Status Indicator for collapsed view */}
+                {isLiveModeActive && node.liveStatus && node.liveStatus !== 'unknown' && (
+                  <span
+                    className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
+                      node.liveStatus === 'online' ? 'bg-green-500' : 'bg-red-500'
+                    }`}
+                  />
+                )}
               </div>
             );
           }
@@ -295,6 +305,15 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                 <div className="flex items-center gap-3 overflow-hidden">
                   {getRoleIcon(node.role)}
                   <p className="text-sm font-semibold text-gray-200 truncate" title={node.name}>{node.name}</p>
+                  {/* Live Status Indicator */}
+                  {isLiveModeActive && node.liveStatus && node.liveStatus !== 'unknown' && (
+                    <span
+                      className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                        node.liveStatus === 'online' ? 'bg-green-500' : 'bg-red-500'
+                      }`}
+                      title={`Status: ${node.liveStatus}`}
+                    />
+                  )}
                 </div>
                 <button
                   onClick={() => onToggleNodeExpansion(node.id)}
@@ -382,6 +401,25 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({
                             <p className="text-xs text-gray-500 truncate" title={node.id}>ID: <span className="text-gray-400">{node.id}</span></p>
                             {node.vendor && (<p className="text-xs text-gray-500 truncate" title={node.vendor}>Vendor: <span className="text-gray-400">{node.vendor}</span></p>)}
                             {node.ping && (<p className="text-xs text-gray-500">Ping: <span className="text-gray-400">{node.ping}</span></p>)}
+                            {/* Live Mode Status */}
+                            {isLiveModeActive && node.liveStatus && (
+                              <div className="pt-2 mt-2 border-t border-gray-700/50">
+                                <p className="text-xs text-gray-500">
+                                  Status:{' '}
+                                  <span className={node.liveStatus === 'online' ? 'text-green-400' : node.liveStatus === 'offline' ? 'text-red-400' : 'text-gray-400'}>
+                                    {node.liveStatus}
+                                  </span>
+                                </p>
+                                {node.lastSeen && (
+                                  <p className="text-xs text-gray-500">
+                                    Last seen:{' '}
+                                    <span className="text-gray-400">
+                                      {new Date(node.lastSeen).toLocaleTimeString()}
+                                    </span>
+                                  </p>
+                                )}
+                              </div>
+                            )}
                         </>
                     )}
                 </div>

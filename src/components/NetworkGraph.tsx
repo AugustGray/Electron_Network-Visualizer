@@ -7,6 +7,7 @@ interface NetworkGraphProps {
   hoveredNodeId: string | null;
   // FIX: Updated the type to allow functional state updates.
   setHoveredNodeId: React.Dispatch<React.SetStateAction<string | null>>;
+  isLiveModeActive?: boolean;
 }
 
 const roleColors: { [key: string]: string } = {
@@ -86,7 +87,7 @@ function getBestRole(roleString: string): string {
   return 'Other';
 }
 
-const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHoveredNodeId }) => {
+const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHoveredNodeId, isLiveModeActive = false }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const nodeSelectionRef = useRef<d3.Selection<SVGGElement, NodeData, SVGGElement, unknown> | null>(null);
@@ -182,6 +183,25 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
       // FIX: Correctly type the d3 drag behavior and remove `as any` to fix type inference issues.
       .call(drag(simulation));
 
+    // Live status ring (shown when in live mode)
+    node.append("circle")
+        .attr("class", "status-ring")
+        .attr("r", 14)
+        .attr("fill", "none")
+        .attr("stroke", d => {
+          if (!isLiveModeActive) return "transparent";
+          const status = d.liveStatus;
+          if (status === 'online') return "#22c55e"; // green-500
+          if (status === 'offline') return "#ef4444"; // red-500
+          return "transparent";
+        })
+        .attr("stroke-width", 2)
+        .attr("stroke-opacity", d => {
+          if (!isLiveModeActive || !d.liveStatus || d.liveStatus === 'unknown') return 0;
+          return 0.8;
+        })
+        .style("pointer-events", "none");
+
     // Hover ring
     node.append("circle")
         .attr("class", "hover-ring")
@@ -261,7 +281,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
       simulation.stop();
     };
 
-  }, [structureSignature, dimensions, setHoveredNodeId]);
+  }, [structureSignature, dimensions, setHoveredNodeId, isLiveModeActive]);
 
   // Separate effect: update visual properties without rebuilding the graph
   useEffect(() => {
@@ -289,11 +309,26 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
         .text(nodeData.name);
 
       // Update tooltip
+      const statusText = nodeData.liveStatus ? `\nStatus: ${nodeData.liveStatus}` : '';
       nodeGroup.select(".node-title")
-        .text(`${nodeData.name} (${nodeData.role})\nID: ${nodeData.id}${nodeData.ipAddress ? `\nIP: ${nodeData.ipAddress}` : ''}`);
+        .text(`${nodeData.name} (${nodeData.role})\nID: ${nodeData.id}${nodeData.ipAddress ? `\nIP: ${nodeData.ipAddress}` : ''}${statusText}`);
+
+      // Update live status ring
+      const status = nodeData.liveStatus;
+      nodeGroup.select(".status-ring")
+        .attr("stroke", () => {
+          if (!isLiveModeActive) return "transparent";
+          if (status === 'online') return "#22c55e";
+          if (status === 'offline') return "#ef4444";
+          return "transparent";
+        })
+        .attr("stroke-opacity", () => {
+          if (!isLiveModeActive || !status || status === 'unknown') return 0;
+          return 0.8;
+        });
     });
 
-  }, [data]);
+  }, [data, isLiveModeActive]);
 
   useEffect(() => {
     if (!nodeSelectionRef.current) return;

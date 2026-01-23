@@ -3,6 +3,14 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { analyzeNetworkLog } from './services/geminiService';
 import { parseNmapXml, nmapToStructuredText } from './services/nmapParser';
+import { convertNmapToGraphData, mergeNmapWithGraphData } from './services/graphConverter';
+import {
+  parseLiveScanResult,
+  extractHostsFromXml,
+  updateGraphWithLiveData,
+  resetLiveStatus,
+  inferNetworkTarget,
+} from './services/liveScanService';
 import type { GraphData, LinkData, NodeData, AIConfig } from './types';
 import FileUpload from './components/FileUpload';
 import NetworkGraph from './components/NetworkGraph';
@@ -10,7 +18,8 @@ import AnalysisPanel from './components/AnalysisPanel';
 import Loader from './components/Loader';
 import SettingsModal from './components/SettingsModal';
 import PrivacyNoticeModal from './components/PrivacyNoticeModal';
-import { UploadIcon, PlusIcon, DownloadIcon, PencilIcon, GearIcon, PrivacyIcon } from './components/Icons';
+import LiveModePanel from './components/LiveModePanel';
+import { UploadIcon, PlusIcon, DownloadIcon, PencilIcon, GearIcon, PrivacyIcon, SignalIcon } from './components/Icons';
 import './nerd-font-icons.css';
 
 const demoData: GraphData = {
@@ -168,6 +177,14 @@ const App: React.FC = () => {
   const [isPrivacyNoticeOpen, setIsPrivacyNoticeOpen] = useState<boolean>(false);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
 
+  // Live Mode State
+  const [isLiveModeOpen, setIsLiveModeOpen] = useState<boolean>(false);
+  const [isLiveModeActive, setIsLiveModeActive] = useState<boolean>(false);
+  const [lastScanTime, setLastScanTime] = useState<string | null>(null);
+  const [nmapAvailable, setNmapAvailable] = useState<boolean | null>(null);
+  const [nmapError, setNmapError] = useState<string | null>(null);
+  const [defaultScanTarget, setDefaultScanTarget] = useState<string>('192.168.1.0/24');
+
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => {
     try {
       const savedConfig = localStorage.getItem('aiConfig');
@@ -189,6 +206,66 @@ const App: React.FC = () => {
         console.error("Failed to save AI config to localStorage", e);
     }
   }, [aiConfig]);
+
+  // Check nmap availability on mount (Electron only)
+  useEffect(() => {
+    const checkNmap = async () => {
+      if (window.electronAPI?.nmapCheck) {
+        try {
+          const result = await window.electronAPI.nmapCheck();
+          setNmapAvailable(result.available);
+          if (!result.available && result.error) {
+            setNmapError(result.error);
+          }
+        } catch (e) {
+          setNmapAvailable(false);
+          setNmapError('Failed to check nmap availability');
+        }
+      }
+    };
+    checkNmap();
+  }, []);
+
+  // Update default scan target when graph data changes
+  useEffect(() => {
+    if (graphData && graphData.nodes.length > 0) {
+      setDefaultScanTarget(inferNetworkTarget(graphData));
+    }
+  }, [graphData]);
+
+  // Set up live scan event listeners
+  useEffect(() => {
+    if (!window.electronAPI) return;
+
+    const unsubResult = window.electronAPI.onLiveScanResult?.((data) => {
+      setLastScanTime(data.timestamp);
+
+      // Parse the scan result
+      const liveScanResult = parseLiveScanResult(data.xmlOutput);
+      const nmapResult = extractHostsFromXml(data.xmlOutput);
+
+      // Update graph data with live status
+      setGraphData(prevData => {
+        if (!prevData) return null;
+        return updateGraphWithLiveData(prevData, liveScanResult, nmapResult);
+      });
+    });
+
+    const unsubError = window.electronAPI.onLiveScanError?.((data) => {
+      console.error('Live scan error:', data.error);
+      // Optionally show error to user
+    });
+
+    const unsubStopped = window.electronAPI.onLiveScanStopped?.(() => {
+      setIsLiveModeActive(false);
+    });
+
+    return () => {
+      unsubResult?.();
+      unsubError?.();
+      unsubStopped?.();
+    };
+  }, []);
 
   const canvasStyle = {
     backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.08) 1px, transparent 0)',
@@ -223,28 +300,54 @@ const App: React.FC = () => {
       } else {
         const fileContent = await file.text();
 
-        // For XML files (nmap output), pre-parse and convert to structured text
-        let contentForAI = fileContent;
+        // Check if AI is enabled
+        const useAI = aiConfig.useAI !== false; // Default to true
+
         if (file.name.endsWith('.xml')) {
+          // Parse XML file
           const nmapResult = parseNmapXml(fileContent);
-          contentForAI = nmapToStructuredText(nmapResult);
+
+          if (useAI) {
+            // Use AI for analysis
+            const contentForAI = nmapToStructuredText(nmapResult);
+            const data = await analyzeNetworkLog(contentForAI, null, aiConfig);
+
+            if (!data || !data.nodes || !data.links) {
+              throw new Error("AI analysis returned an invalid format.");
+            }
+
+            const nodeIds = new Set(data.nodes.map(n => n.id));
+            const validLinks = data.links.filter(link => {
+              if (!link || !link.source || !link.target) return false;
+              const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
+              const targetId = typeof link.target === 'string' ? link.target : link.target.id;
+              return nodeIds.has(sourceId) && nodeIds.has(targetId);
+            });
+
+            setGraphData({ nodes: data.nodes, links: validLinks });
+          } else {
+            // No-AI mode: Convert directly using deterministic rules
+            const data = convertNmapToGraphData(nmapResult);
+            setGraphData(data);
+          }
+        } else {
+          // Non-XML files always use AI
+          const data = await analyzeNetworkLog(fileContent, null, aiConfig);
+
+          if (!data || !data.nodes || !data.links) {
+            throw new Error("AI analysis returned an invalid format.");
+          }
+
+          const nodeIds = new Set(data.nodes.map(n => n.id));
+          const validLinks = data.links.filter(link => {
+            if (!link || !link.source || !link.target) return false;
+            const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
+            const targetId = typeof link.target === 'string' ? link.target : link.target.id;
+            return nodeIds.has(sourceId) && nodeIds.has(targetId);
+          });
+
+          setGraphData({ nodes: data.nodes, links: validLinks });
         }
-
-        const data = await analyzeNetworkLog(contentForAI, null, aiConfig);
-
-        if (!data || !data.nodes || !data.links) {
-          throw new Error("AI analysis returned an invalid format.");
-        }
-
-        const nodeIds = new Set(data.nodes.map(n => n.id));
-        const validLinks = data.links.filter(link => {
-          if (!link || !link.source || !link.target) return false;
-          const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
-          const targetId = typeof link.target === 'string' ? link.target : link.target.id;
-          return nodeIds.has(sourceId) && nodeIds.has(targetId);
-        });
-
-        setGraphData({ nodes: data.nodes, links: validLinks });
       }
 
     } catch (err) {
@@ -311,28 +414,54 @@ const App: React.FC = () => {
     try {
       const fileContent = await file.text();
 
-      // For XML files (nmap output), pre-parse and convert to structured text
-      let contentForAI = fileContent;
+      // Check if AI is enabled
+      const useAI = aiConfig.useAI !== false; // Default to true
+
       if (file.name.endsWith('.xml')) {
+        // Parse XML file
         const nmapResult = parseNmapXml(fileContent);
-        contentForAI = nmapToStructuredText(nmapResult);
-      }
 
-      const mergedGraphData = await analyzeNetworkLog(contentForAI, graphData, aiConfig);
-      
-      if (!mergedGraphData || !mergedGraphData.nodes || !mergedGraphData.links) {
-        throw new Error("AI analysis returned an invalid format for the merge operation.");
-      }
+        if (useAI) {
+          // Use AI for merge analysis
+          const contentForAI = nmapToStructuredText(nmapResult);
+          const mergedGraphData = await analyzeNetworkLog(contentForAI, graphData, aiConfig);
 
-      const nodeIds = new Set(mergedGraphData.nodes.map(n => n.id));
-      const validLinks = mergedGraphData.links.filter(link => {
-        if (!link || !link.source || !link.target) return false;
-        const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
-        const targetId = typeof link.target === 'string' ? link.target : link.target.id;
-        return nodeIds.has(sourceId) && nodeIds.has(targetId);
-      });
-      
-      setGraphData({ nodes: mergedGraphData.nodes, links: validLinks });
+          if (!mergedGraphData || !mergedGraphData.nodes || !mergedGraphData.links) {
+            throw new Error("AI analysis returned an invalid format for the merge operation.");
+          }
+
+          const nodeIds = new Set(mergedGraphData.nodes.map(n => n.id));
+          const validLinks = mergedGraphData.links.filter(link => {
+            if (!link || !link.source || !link.target) return false;
+            const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
+            const targetId = typeof link.target === 'string' ? link.target : link.target.id;
+            return nodeIds.has(sourceId) && nodeIds.has(targetId);
+          });
+
+          setGraphData({ nodes: mergedGraphData.nodes, links: validLinks });
+        } else {
+          // No-AI mode: Merge using deterministic rules
+          const mergedData = mergeNmapWithGraphData(nmapResult, graphData);
+          setGraphData(mergedData);
+        }
+      } else {
+        // Non-XML files always use AI
+        const mergedGraphData = await analyzeNetworkLog(fileContent, graphData, aiConfig);
+
+        if (!mergedGraphData || !mergedGraphData.nodes || !mergedGraphData.links) {
+          throw new Error("AI analysis returned an invalid format for the merge operation.");
+        }
+
+        const nodeIds = new Set(mergedGraphData.nodes.map(n => n.id));
+        const validLinks = mergedGraphData.links.filter(link => {
+          if (!link || !link.source || !link.target) return false;
+          const sourceId = typeof link.source === 'string' ? link.source : link.source.id;
+          const targetId = typeof link.target === 'string' ? link.target : link.target.id;
+          return nodeIds.has(sourceId) && nodeIds.has(targetId);
+        });
+
+        setGraphData({ nodes: mergedGraphData.nodes, links: validLinks });
+      }
 
     } catch (err) {
       console.error(err);
@@ -404,25 +533,61 @@ const App: React.FC = () => {
   }, []);
 
   const handleReset = () => {
+    // Stop live scanning if active
+    if (isLiveModeActive && window.electronAPI?.liveScanStop) {
+      window.electronAPI.liveScanStop();
+    }
     setGraphData(null);
     setError(null);
     setIsLoading(false);
     setFileName(null);
     setIsEditMode(false);
     setExpandedNodes(new Set());
+    setIsLiveModeActive(false);
+    setLastScanTime(null);
   };
+
+  // Live Mode Handlers
+  const handleStartLiveScan = useCallback(async (target: string, intervalSeconds: number) => {
+    if (!window.electronAPI?.liveScanStart) return;
+
+    try {
+      const result = await window.electronAPI.liveScanStart({ target, intervalSeconds });
+      if (result.success) {
+        setIsLiveModeActive(true);
+        setIsLiveModeOpen(false);
+      } else {
+        console.error('Failed to start live scan:', result.error);
+      }
+    } catch (e) {
+      console.error('Error starting live scan:', e);
+    }
+  }, []);
+
+  const handleStopLiveScan = useCallback(async () => {
+    if (!window.electronAPI?.liveScanStop) return;
+
+    try {
+      await window.electronAPI.liveScanStop();
+      setIsLiveModeActive(false);
+    } catch (e) {
+      console.error('Error stopping live scan:', e);
+    }
+  }, []);
 
   const handleDownload = () => {
     if (!graphData) return;
 
-    const dataToSave = JSON.parse(JSON.stringify(graphData));
+    // First, reset live status fields (they shouldn't be saved)
+    const dataWithoutLiveStatus = resetLiveStatus(graphData);
+    const dataToSave = JSON.parse(JSON.stringify(dataWithoutLiveStatus));
 
     // Clean d3-injected properties from nodes
     const cleanedNodes = dataToSave.nodes.map((node: NodeData) => {
       const { x, y, vx, vy, fx, fy, index, ...rest } = node as any;
       return rest;
     });
-    
+
     // Ensure links are just string IDs
     const cleanedLinks = dataToSave.links.map((link: any) => ({
       source: typeof link.source === 'object' ? link.source.id : link.source,
@@ -430,7 +595,7 @@ const App: React.FC = () => {
     }));
 
     const cleanedData = { nodes: cleanedNodes, links: cleanedLinks };
-    
+
     const jsonString = JSON.stringify(cleanedData, null, 2);
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -484,14 +649,26 @@ const App: React.FC = () => {
       
       {isSettingsOpen && <SettingsModal config={aiConfig} onConfigChange={setAiConfig} onClose={() => setIsSettingsOpen(false)} />}
       {isPrivacyNoticeOpen && <PrivacyNoticeModal onClose={() => setIsPrivacyNoticeOpen(false)} />}
+      <LiveModePanel
+        isOpen={isLiveModeOpen}
+        onClose={() => setIsLiveModeOpen(false)}
+        isScanning={isLiveModeActive}
+        onStartScan={handleStartLiveScan}
+        onStopScan={handleStopLiveScan}
+        lastScanTime={lastScanTime}
+        defaultTarget={defaultScanTarget}
+        nmapAvailable={nmapAvailable}
+        nmapError={nmapError}
+      />
 
       <main className="flex-grow relative">
         {graphData && (
             <div className="absolute inset-0 z-0">
-                <NetworkGraph 
-                    data={graphData} 
+                <NetworkGraph
+                    data={graphData}
                     hoveredNodeId={hoveredNodeId}
                     setHoveredNodeId={setHoveredNodeId}
+                    isLiveModeActive={isLiveModeActive}
                 />
             </div>
         )}
@@ -508,6 +685,7 @@ const App: React.FC = () => {
             expandedNodes={expandedNodes}
             onToggleNodeExpansion={toggleNodeExpansion}
             onNodeAdd={handleNodeAdd}
+            isLiveModeActive={isLiveModeActive}
           />}
 
         <div className="absolute inset-0 flex items-center justify-center p-4 z-10 pointer-events-none">
@@ -559,6 +737,16 @@ const App: React.FC = () => {
                         <PencilIcon className="w-5 h-5" />
                         Edit
                     </button>
+                    {/* Live Mode Button - Only show in Electron */}
+                    {window.electronAPI && (
+                      <button
+                          onClick={() => setIsLiveModeOpen(true)}
+                          className={`flex items-center gap-2 px-4 py-2 text-white rounded-md transition-colors duration-200 ${isLiveModeActive ? 'bg-green-600 hover:bg-green-500' : 'bg-gray-700 hover:bg-gray-600'}`}
+                      >
+                          <SignalIcon className={`w-5 h-5 ${isLiveModeActive ? 'animate-pulse' : ''}`} />
+                          Live
+                      </button>
+                    )}
                   </>
                 )}
             </div>

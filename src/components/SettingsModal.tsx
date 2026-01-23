@@ -18,22 +18,28 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ config, onConfigChange, o
     onConfigChange(currentConfig);
     onClose();
   };
-  
+
+  const handleUseAIChange = (useAI: boolean) => {
+    setCurrentConfig(prev => ({ ...prev, useAI }));
+  };
+
   const handleProviderChange = (provider: 'google' | 'openai' | 'local') => {
     setCurrentConfig(prev => ({ ...prev, provider }));
   };
-  
+
   const handleUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setCurrentConfig(prev => ({ ...prev, url: e.target.value }));
   };
-  
+
   const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setCurrentConfig(prev => ({ ...prev, apiKey: e.target.value }));
   };
-  
+
   const handleModelChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setCurrentConfig(prev => ({ ...prev, model: e.target.value }));
   };
+
+  const useAI = currentConfig.useAI !== false; // Default to true for backwards compatibility
 
   return (
     <div 
@@ -45,13 +51,40 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ config, onConfigChange, o
             onClick={e => e.stopPropagation()}
         >
             <div className="p-6 border-b border-gray-700">
-                <h2 className="text-xl font-bold text-gray-100">AI Provider Settings</h2>
-                <p className="text-sm text-gray-400 mt-1">Choose the AI model used for network analysis.</p>
+                <h2 className="text-xl font-bold text-gray-100">Analysis Settings</h2>
+                <p className="text-sm text-gray-400 mt-1">Configure how network data is analyzed.</p>
             </div>
             <div className="p-6 space-y-6">
+                {/* Analysis Mode Toggle */}
+                <div className="p-4 bg-gray-700/50 rounded-md border border-gray-600">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <h3 className="text-sm font-medium text-gray-200">Use AI for network analysis</h3>
+                            <p className="text-xs text-gray-400 mt-1">
+                                {useAI
+                                    ? 'AI will analyze and intelligently connect devices'
+                                    : 'Devices connect to detected gateway automatically'}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={useAI}
+                            onClick={() => handleUseAIChange(!useAI)}
+                            className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-gray-800 ${useAI ? 'bg-accent' : 'bg-gray-600'}`}
+                        >
+                            <span
+                                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${useAI ? 'translate-x-5' : 'translate-x-0'}`}
+                            />
+                        </button>
+                    </div>
+                </div>
+
+                {/* AI Provider Options - Only show when AI is enabled */}
+                {useAI && (
                 <fieldset className="space-y-4">
-                    <legend className="sr-only">AI Provider</legend>
-                    
+                    <legend className="text-sm font-medium text-gray-300 mb-2">AI Provider</legend>
+
                     {/* Google AI Option */}
                     <div>
                         <label 
@@ -181,6 +214,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ config, onConfigChange, o
                         )}
                     </div>
                 </fieldset>
+                )}
             </div>
             <div className="p-4 bg-gray-700/50 flex justify-end gap-3 rounded-b-lg">
                 <button

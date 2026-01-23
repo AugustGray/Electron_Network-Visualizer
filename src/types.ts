@@ -11,6 +11,9 @@ export type NodeData = SimulationNodeDatum & {
   openPorts?: string[];
   ping?: string;
   vendor?: string;
+  // Live Mode properties
+  liveStatus?: 'online' | 'offline' | 'unknown';
+  lastSeen?: string; // ISO timestamp
 };
 
 export interface LinkData extends SimulationLinkDatum<NodeData> {
@@ -28,4 +31,17 @@ export type AIConfig = {
   url?: string; // For local provider
   apiKey?: string; // For google and openai providers
   model?: string; // For openai provider
+  useAI?: boolean; // When false, bypass AI and use deterministic graph conversion
 };
+
+// Live Mode types
+export interface LiveScanConfig {
+  target: string;        // e.g., "192.168.1.0/24"
+  intervalSeconds: number;
+}
+
+export interface LiveScanResult {
+  timestamp: string;
+  hostsUp: string[];     // List of online IP addresses
+  scanDuration: number;  // Scan duration in seconds
+}

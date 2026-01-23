@@ -88,7 +88,7 @@ Export scan results as `.txt` files from [Angry IP Scanner](https://angryip.org/
    ```
 2. Navigate to the project directory:
    ```bash
-   cd AI-Network-Visualizer
+   cd Electron_Network-Visualizer
    ```
 3. Install dependencies:
    ```bash
