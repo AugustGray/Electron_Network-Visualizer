@@ -5,7 +5,7 @@ This application leverages the power of AI to automatically analyze network logs
 
 ## Key Features:
 
-* **AI-Powered Network Mapping:** Automatically identifies devices within your network scans (logs or TXT files) and infers connections between them.
+* **AI-Powered Network Mapping:** Automatically identifies devices within your network scans (logs, TXT, or XML files) and infers connections between them.
 
 * **Graph Map Visualization:** Displays the discovered network topology as an intuitive, interactive graph map – similar to Obsidian's graph view.
 
@@ -21,11 +21,15 @@ This application leverages the power of AI to automatically analyze network logs
 
 * **Multi-Scan Support:** Upload multiple scan results; the AI will intelligently match devices with identical MAC addresses across scans, ensuring a comprehensive view of your network.
 
+* **Live-mode:** Periodically scans the network for new devices and device state (connected/disconnected) - Only on Electron App
+
 * **JSON Export:** Save your analysis as a JSON file for later review, modification, or integration into other tools.
 
 * **Flexible LLM Integration:** By default, utilizes a Local LLM through LM Studio. You can also integrate with external APIs:
 	* Gemini API (tested)
 	* OpenAI API (not yet tested – experimental support)
+
+* **No-AI mode:** Uses basic rules to infere possible device connections and roles.
 
 ## Supported Scan Formats
 
