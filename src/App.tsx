@@ -21,6 +21,7 @@ import PrivacyNoticeModal from './components/PrivacyNoticeModal';
 import LiveModePanel from './components/LiveModePanel';
 import { UploadIcon, PlusIcon, DownloadIcon, PencilIcon, GearIcon, PrivacyIcon, SignalIcon } from './components/Icons';
 import './nerd-font-icons.css';
+import appLogoSvg from './public/trayicon_AI.svg';
 
 const demoData: GraphData = {
   "nodes": [
@@ -624,10 +625,11 @@ const App: React.FC = () => {
     <div className="h-screen w-screen bg-gray-900 text-gray-200 flex flex-col relative overflow-hidden" style={canvasStyle}>
       <header className="w-full max-w-6xl mx-auto flex items-center justify-between p-4 sm:p-6 z-30">
         <div className="flex items-center gap-3">
-          <span className="font-nerd text-4xl bg-gradient-to-br from-accent to-ont text-transparent bg-clip-text inline-block w-10 text-center">
-            󰫢
-          </span>
-          <h1 className="text-2xl font-bold text-gray-200">AI Network Visualizer</h1>
+          <img
+            src={appLogoSvg}
+            alt="App Logo"
+            className="w-10 h-10"/>
+          <h1 className="text-2xl font-bold text-gray-200">Network Map Visualizer</h1>
         </div>
         <div className="flex items-center gap-2">
           <button

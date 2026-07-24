@@ -362,7 +362,7 @@ const NetworkGraph: React.FC<NetworkGraphProps> = ({ data, hoveredNodeId, setHov
         .on("end", dragended);
   }
 
-  return <svg ref={svgRef} className="w-full h-full"></svg>;
+  return <svg ref={svgRef} className="w-full h-full" style={{ touchAction: 'none' }}></svg>;
 };
 
 export default NetworkGraph;

@@ -18,11 +18,17 @@ let liveScanProcess: ChildProcess | null = null;
 let isLiveScanRunning = false;
 
 function createWindow(): void {
+  // Determine icon path based on environment
+  const iconPath = isDev
+    ? path.join(__dirname, '../build/icon.png')
+    : path.join(process.resourcesPath, 'icon.png');
+
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 1000,
     minHeight: 700,
+    icon: iconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
